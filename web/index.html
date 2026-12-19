@@ -3,75 +3,82 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#113c32">
+  <meta name="theme-color" content="#111f35">
   <meta name="description" content="Resolva uma rota de coletas e entregas com prazos e capacidade limitada. Simulador interativo em Zig e WebAssembly.">
   <title>Rota Fria · Planejador de rotas</title>
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header><div class="wrap nav">
-    <div class="brand"><img src="mark.svg" alt="" width="36" height="36">Rota Fria</div>
-    <span class="note">SIMULADOR DE LOGÍSTICA</span>
-    <button id="help"><span>?</span> Como usar</button>
-  </div></header>
-  <main class="wrap">
-    <div class="heading">
-      <div>
-        <h1>Planejador de rotas</h1>
-        <p>5 pedidos refrigerados · 10 paradas · Saída às 08:00</p>
-      </div>
-      <div class="controls">
-        <label>Cenário
-          <select id="scenario">
-            <option value="0">Turno da manhã</option>
-            <option value="1">Coleta urgente</option>
-            <option value="2">Prazo inviável</option>
-          </select>
-        </label>
-        <label>Capacidade
-          <select id="capacity">
-            <option value="1">1 caixa</option>
-            <option value="2">2 caixas</option>
-            <option value="3" selected>3 caixas</option>
-            <option value="4">4 caixas</option>
-            <option value="5">5 caixas</option>
-          </select>
-        </label>
-        <button id="reset" aria-label="Redefinir cenário" title="Redefinir cenário"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg></button>
-      </div>
+  <header class="nav">
+    <div class="brand"><img src="mark.svg" alt="" width="42" height="42">Rota Fria</div>
+    <h1>Planejador de rotas</h1>
+    <div class="controls">
+      <label>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h18M6 20h12M12 3v2M3 6l2 2m16-2-2 2M1 13h2m18 0h2M6 17a6 6 0 1 1 12 0"/></svg>
+        Cenário
+        <select id="scenario">
+          <option value="0">Turno da manhã</option>
+          <option value="1">Coleta urgente</option>
+          <option value="2">Prazo inviável</option>
+        </select>
+      </label>
+      <label>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7 5l10 5"/></svg>
+        Capacidade
+        <select id="capacity">
+          <option value="1">1 caixa</option>
+          <option value="2">2 caixas</option>
+          <option value="3" selected>3 caixas</option>
+          <option value="4">4 caixas</option>
+          <option value="5">5 caixas</option>
+        </select>
+      </label>
+      <button id="reset" aria-label="Redefinir cenário" title="Redefinir cenário"><svg class="icon" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg></button>
     </div>
+    <button id="help"><span>?</span> Como usar</button>
+  </header>
+  <main>
     <div id="notice" role="status">Carregando o otimizador…</div>
     <div class="layout">
-      <section class="card explorer">
+      <section class="explorer" aria-label="Planejador de rotas">
         <div class="strategy">
           <div role="group" aria-label="Estratégia de rota">
-            <button id="exact" aria-pressed="true">Ótima <span></span></button>
+            <button id="exact" aria-pressed="true">Rota ótima <span></span></button>
             <button id="greedy" aria-pressed="false">Vizinho mais próximo <span></span></button>
           </div>
-          <strong id="diff"></strong>
+          <strong id="diff" role="status"></strong>
         </div>
         <div class="viewport">
           <svg id="map" viewBox="0 0 864 576" role="group" aria-label="Mapa de Porto Claro, cidade fictícia. Arraste os marcadores para alterar endereços.">
-            <g id="city"></g>
-            <g id="route"></g>
+            <g id="city" aria-hidden="true"></g>
+            <g id="route" aria-hidden="true"></g>
             <g id="pins"></g>
           </svg>
-          <div class="compass" aria-hidden="true">N<svg viewBox="0 0 18 20"><path d="M9 0 17 19 9 15 1 19Z" fill="#173d33"/><path d="M9 2 15.5 17 9 14Z" fill="#fbfff6"/></svg></div>
+          <div class="compass" aria-hidden="true">N<svg viewBox="0 0 24 24"><path d="M12 0 22 24 12 18 2 24Z" fill="#23364d"/><path d="M12 3 20 21 12 16Z" fill="#fff"/></svg></div>
+        </div>
+        <div class="mapbar">
           <div class="legend"><span class="start"></span>Base <span class="pick"></span>Coleta <span class="drop"></span>Entrega</div>
+          <span id="dragHint">Arraste os pontos para mover as paradas</span>
+          <div class="zoom" role="group" aria-label="Zoom">
+            <button id="out" title="Diminuir" aria-label="Diminuir" disabled>−</button>
+            <button id="fit" title="Ver mapa inteiro" aria-label="Ver mapa inteiro" disabled><svg class="icon" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button>
+            <button id="in" title="Ampliar" aria-label="Ampliar">+</button>
+          </div>
         </div>
         <dl class="stats">
-          <div><dt>Retorno à base</dt><dd id="end">—</dd></div>
-          <div><dt>Em trânsito</dt><dd id="drive">—</dd></div>
-          <div><dt>Em espera</dt><dd id="wait">—</dd></div>
-          <div><dt>Atendimento</dt><dd id="service">—</dd></div>
+          <div><dt><svg class="icon" viewBox="0 0 24 24"><path d="m3 9 9-6 9 6v12H3zM8 21v-8h8v8M8 17h8"/></svg>Retorno à base</dt><dd id="end">—</dd></div>
+          <div><dt><svg class="icon" viewBox="0 0 24 24"><path d="M3 18H1V5h13v13H8M14 9h5l4 5v4h-2m-5 0h-2"/><circle cx="5.5" cy="18" r="2.5"/><circle cx="18.5" cy="18" r="2.5"/></svg>Em trânsito</dt><dd id="drive">—</dd></div>
+          <div><dt><svg class="icon" viewBox="0 0 24 24"><path d="M5 2h14M5 22h14M7 2v5l10 10v5M17 2v5L7 17v5"/></svg>Em espera</dt><dd id="wait">—</dd></div>
+          <div><dt><svg class="icon" viewBox="0 0 24 24"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7 5l10 5"/></svg>Atendimento</dt><dd id="service">—</dd></div>
         </dl>
       </section>
-      <section class="card itinerary">
-        <div class="title"><h2>Itinerário</h2><span id="status"></span></div>
-        <div class="columns"><span>Parada</span><span>Início</span><span>Carga</span></div>
+      <section class="itinerary">
+        <div class="title"><h2>Itinerário</h2><span id="status" role="status"></span></div>
+        <p class="summary">5 pedidos refrigerados <b>·</b> Saída às 08:00</p>
+        <div class="columns"><span>Parada / janela</span><span>Início</span><span>Carga</span></div>
         <div id="rows"></div>
-        <div class="hint"><svg viewBox="0 0 24 24"><path d="m4 15-1 6 6-1L21 8l-5-5zm9-9 5 5"/></svg>Selecione uma parada para editar.</div>
+        <div class="hint"><svg class="icon" viewBox="0 0 24 24"><path d="m4 15-1 6 6-1L21 8l-5-5zm9-9 5 5"/></svg>Selecione uma parada para editar</div>
       </section>
     </div>
     <footer><span>Porto Claro · Cidade fictícia</span><span id="count"></span><a href="https://github.com/ArthurFred-DEV/rota-fria" target="_blank" rel="noopener">Código no GitHub ↗</a></footer>
@@ -97,8 +104,8 @@
   <dialog id="instructions">
     <h2>Como usar</h2>
     <p>O veículo sai vazio às 08:00 e retorna à base após entregar os cinco pedidos. Uma coleta ocupa uma caixa até a entrega da mesma letra. Cada quadra leva 1 minuto e cada atendimento leva 4 minutos.</p>
-    <p><b>Arraste os marcadores</b> para mover paradas. Clique em um marcador ou no itinerário para mudar prazos ou coordenadas. O atendimento pode começar até o último minuto da janela. Chegar antes da abertura gera espera.</p>
-    <p><b>Ótima</b> busca o retorno mais cedo que respeite todas as janelas. <b>Vizinho mais próximo</b> segue para a parada disponível mais próxima, sem prever atrasos. Os dois respeitam a ordem de coleta e a capacidade.</p>
+    <p><b>Arraste os marcadores</b> para mover paradas. Amplie o mapa com + e arraste o fundo para navegar. Clique em um marcador ou no itinerário para mudar prazos ou coordenadas. O atendimento pode começar até o último minuto da janela. Chegar antes da abertura gera espera.</p>
+    <p><b>Rota ótima</b> busca o retorno mais cedo que respeite todas as janelas. <b>Vizinho mais próximo</b> segue para a parada disponível mais próxima, sem prever atrasos. Os dois respeitam a ordem de coleta e a capacidade.</p>
     <p>Uma rota inviável significa que nenhum itinerário cumpre todos os prazos. Os atrasos exibidos nesse caso pertencem à rota do vizinho mais próximo.</p>
     <div class="buttons"><button id="ok">Entendi</button></div>
   </dialog>

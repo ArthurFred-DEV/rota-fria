@@ -40,6 +40,7 @@ function calculate() {
 }
 
 function reset() {
+  setZoom(1)
   $('capacity').value = String(wasm.preset(Number($('scenario').value)))
   strategy = 'exact'
   calculate()
@@ -47,12 +48,15 @@ function reset() {
 
 function row({id, at, late, cargo}, index) {
   const {open,close} = stops[id]
+  const capacity = Number($('capacity').value)
+  const bars = Array.from({length:capacity},(_,i) =>
+    '<i' + (i<cargo ? ' class="loaded"' : '') + '></i>').join('')
   return `<button class="row${id%2?' delivery':''}${late?' late':''}" data-id="${id}">
     <span class="stop"><span class="sequence">${index+1}</span>
       <span>${stopLabel(id)}<small>${clock(open)} – ${clock(close)}</small></span>
     </span>
     <time>${clock(at)}${late ? '<small>+'+late+' min</small>' : ''}</time>
-    <span class="cargo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7 5l10 5"/></svg>${cargo}</span>
+    <span class="cargo">${cargo}<span class="gauge" aria-hidden="true">${bars}</span></span>
   </button>`
 }
 
@@ -66,9 +70,13 @@ function draw() {
     'Nenhuma rota cumpre todos os prazos. O mapa mostra a alternativa do vizinho mais próximo. Ajuste os horários, as posições ou a capacidade.'
   const difference = exact ? greedy.total - exact.total : 0
   $('diff').classList.toggle('alert', greedy.misses > 0)
-  $('diff').textContent = greedy.misses
-    ? 'Vizinho com ' + greedy.misses + (greedy.misses > 1 ? ' atrasos' : ' atraso')
-    : difference ? 'Economia de ' + difference + ' min' : 'Mesmo tempo de retorno'
+  if (strategy === 'greedy' && difference > 0 && !greedy.misses) {
+    $('diff').textContent = '+' + difference + ' min sobre a ótima'
+  } else {
+    $('diff').textContent = greedy.misses
+      ? 'Vizinho com ' + greedy.misses + (greedy.misses > 1 ? ' atrasos' : ' atraso')
+      : difference ? 'Economia de ' + difference + ' min' : 'Mesmo tempo de retorno'
+  }
   $('status').classList.toggle('alert', selected.misses > 0)
   $('status').textContent = selected.misses
     ? selected.misses + (selected.misses === 1 ? ' atraso' : ' atrasos')
@@ -79,9 +87,8 @@ function draw() {
   $('service').textContent = (selected.total - selected.waiting - selected.moving) + ' min'
   $('count').textContent = data[44] + ' estados avaliados · Zig + Wasm'
   $('rows').innerHTML = selected.rows.map(row).join('')
-  document.querySelector('.compass').hidden = stops.some(s => s.x >= 30 && s.y <= 3)
-  document.querySelector('.legend').classList.toggle('below', stops.some(s => s.x < 13 && s.y >= 19))
-  routeLines($('route'), selected.rows, stops, wasm, strategy==='exact' ? '#167967' : '#91562a')
+  updateCompass()
+  routeLines($('route'), selected.rows, stops, wasm, strategy==='exact' ? '#195be3' : '#7648ac')
   markers($('pins'), selected.rows, stops, stopLabel)
   document.querySelectorAll('[data-id]').forEach(el => {
     const siblings = document.querySelectorAll('[data-id="' + el.dataset.id + '"]')
@@ -128,6 +135,51 @@ $('fields').onsubmit = event => {
   document.querySelector('.row[data-id="' + editing + '"]').focus({preventScroll:true})
 }
 
+// Keep the actual street coordinates fixed while navigating the drawing.
+const map = $('map')
+let zoom = 1, centerX = 432, centerY = 288, pan
+const clamp = (value, max) => Math.max(-max,Math.min(max,value))
+function updateCompass() {
+  const rect = map.getBoundingClientRect()
+  const matrix = map.getScreenCTM()
+  document.querySelector('.compass').hidden = stops?.some(stop => {
+    const p = new DOMPoint(48+stop.x*24,48+stop.y*24).matrixTransform(matrix)
+    return rect.right-p.x < 66 && p.y-rect.top < 86
+  }) ?? false
+}
+function setZoom(value) {
+  zoom = Math.max(1,Math.min(3,value))
+  const w = 864/zoom, h = 576/zoom
+  centerX = 432 + clamp(centerX-432,432-w/2)
+  centerY = 288 + clamp(centerY-288,288-h/2)
+  map.setAttribute('viewBox',[centerX-w/2,centerY-h/2,w,h].join(' '))
+  map.classList.toggle('zoomed',zoom > 1)
+  map.style.setProperty('--marker-size',Math.max(1,1.75/zoom))
+  $('fit').disabled = $('out').disabled = zoom === 1
+  $('in').disabled = zoom === 3
+  $('dragHint').textContent = zoom > 1 ? 'Arraste o mapa para navegar' : 'Arraste os pontos para mover as paradas'
+  updateCompass()
+}
+$('in').onclick = () => setZoom(zoom + .5)
+$('out').onclick = () => setZoom(zoom - .5)
+$('fit').onclick = () => setZoom(1)
+new ResizeObserver(updateCompass).observe(map)
+map.onpointerdown = event => {
+  if (zoom === 1 || event.button !== 0 || drag || pan || event.target.closest('.pin')) return
+  pan = {x:centerX,y:centerY,sx:event.clientX,sy:event.clientY,pointer:event.pointerId}
+  map.setPointerCapture(event.pointerId)
+}
+map.onpointermove = event => {
+  if (!pan || event.pointerId !== pan.pointer) return
+  const scale = map.getScreenCTM().a
+  centerX = pan.x-(event.clientX-pan.sx)/scale
+  centerY = pan.y-(event.clientY-pan.sy)/scale
+  setZoom(zoom)
+}
+map.onlostpointercapture = event => {
+  if (event.pointerId === pan?.pointer) pan = null
+}
+
 let drag
 const pins = $('pins')
 pins.onkeydown = event => {
@@ -139,7 +191,7 @@ pins.onkeydown = event => {
 
 pins.onpointerdown = event => {
   const pin = event.target.closest('.pin')
-  if (!pin || drag || event.button !== 0) return
+  if (!pin || drag || pan || event.button !== 0) return
   const id = +pin.dataset.id
   drag = {pin, id, pointer:event.pointerId, sx:event.clientX, sy:event.clientY}
   pin.setPointerCapture(event.pointerId)

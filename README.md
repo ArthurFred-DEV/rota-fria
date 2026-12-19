@@ -16,7 +16,7 @@ Uma van refrigerada precisa coletar cinco pedidos e entregá-los antes dos respe
 | Coleta urgente | A estratégia gulosa termina dez minutos antes, mas perde duas janelas de atendimento. A solução ótima cumpre todas. |
 | Prazo inviável | Nenhuma ordem atende às restrições. O mapa exibe a alternativa gulosa e identifica os atrasos. |
 
-Arraste um círculo no mapa ou selecione a parada no itinerário para editar sua posição e seus horários. O número identifica a ordem da visita, a letra identifica o pedido e a coluna **Carga** mostra quantas caixas restam no veículo após cada atendimento. O botão ao lado da capacidade restaura o cenário.
+Arraste um círculo no mapa ou selecione a parada no itinerário para editar sua posição e seus horários. O número identifica a ordem da visita, a letra identifica o pedido e a coluna **Carga** mostra quantas caixas restam no veículo após cada atendimento. Use + para ampliar o mapa, arraste o fundo para explorar a cidade e use o botão central de zoom para voltar à visão geral. O botão ao lado da capacidade restaura o cenário.
 
 ## Modelo e algoritmo
 
